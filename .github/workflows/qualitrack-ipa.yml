@@ -31,10 +31,12 @@ jobs:
           flutter-version: 3.47.7
           cache: true
 
-      # Las ramas sin carpeta ios (como main hoy) la generan aquí.
+      # Las ramas sin carpeta ios (como main y develop hoy) la generan aquí.
       - name: Crear la carpeta ios
         if: hashFiles('ios/Runner/Info.plist') == ''
-        run: flutter create --org com.iotech --project-name qualitrack_mobile --platforms ios .
+        run: |
+          flutter create --org com.iotech --project-name qualitrack_mobile --platforms ios .
+          echo "IOS_GENERATED=true" >> "$GITHUB_ENV"
 
       # La foto de perfil se elige de la galería (image_picker).
       - name: Permiso de fotos
@@ -44,6 +46,23 @@ jobs:
 
       - name: Dependencias
         run: flutter pub get
+
+      # La carpeta ios generada toma el nombre y el ícono de la app Android de la rama.
+      - name: Nombre e ícono de la app
+        if: env.IOS_GENERATED == 'true'
+        run: |
+          label=$(sed -n 's/.*android:label="\([^"]*\)".*/\1/p' android/app/src/main/AndroidManifest.xml | head -n 1)
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName '$label'" ios/Runner/Info.plist
+          if [ -f assets/icon/app_icon.png ]; then
+            printf '%s\n' 'flutter_launcher_icons:' '  image_path: "assets/icon/app_icon.png"' \
+              '  android: false' '  ios: true' '  remove_alpha_ios: true' '  background_color_ios: "#FFFFFF"' \
+              > "$RUNNER_TEMP/ios-icons.yaml"
+            # flutter_launcher_icons also rewrites a build setting of the project: keep the generated one.
+            cp ios/Runner.xcodeproj/project.pbxproj "$RUNNER_TEMP/project.pbxproj"
+            dart run flutter_launcher_icons -f "$RUNNER_TEMP/ios-icons.yaml"
+            cp "$RUNNER_TEMP/project.pbxproj" ios/Runner.xcodeproj/project.pbxproj
+          fi
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" ios/Runner/Info.plist
 
       - name: Compilar para iPhone (sin firmar)
         run: flutter build ios --release --no-codesign --dart-define=API_BASE_URL=https://ca-qualitrack-api.wonderfulpebble-bd761b5e.westus2.azurecontainerapps.io
