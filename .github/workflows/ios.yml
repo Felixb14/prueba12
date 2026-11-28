@@ -1,0 +1,49 @@
+# Compila la app Flutter (rama develop) para iPhone y deja un .ipa sin firmar
+# para instalarlo con Sideloadly. Se corre a mano desde la pestaña Actions.
+name: IPA para Sideloadly
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Bajar la app Flutter (develop)
+        uses: actions/checkout@v4
+        with:
+          repository: BL-App-Movil-1ACC0238-2620-4951/Logix-OptiFlow-Flutter
+          ref: develop
+
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.7
+          cache: true
+
+      - name: Dependencias
+        run: flutter pub get
+
+      - name: Opciones de enlace para ML Kit (-ObjC -all_load)
+        run: |
+          perl -pi -e 's/^(\s*)(PRODUCT_BUNDLE_IDENTIFIER = com\.logix\.logixOptiflow;)$/$1$2\n$1OTHER_LDFLAGS = ("\$(inherited)", "-ObjC", "-all_load");/' ios/Runner.xcodeproj/project.pbxproj
+          grep -c -- '-all_load' ios/Runner.xcodeproj/project.pbxproj
+
+      - name: Compilar para iPhone (sin firmar)
+        run: flutter build ios --release --no-codesign --dart-define=API_BASE_URL=https://logix-optiflow-back-end.onrender.com/api/v1/
+
+      - name: Armar el .ipa
+        run: |
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry optiflow.ipa Payload
+          ls -lh optiflow.ipa
+
+      - name: Guardar el .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: optiflow-ipa
+          path: optiflow.ipa
+          retention-days: 14
