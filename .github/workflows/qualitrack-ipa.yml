@@ -1,0 +1,55 @@
+# Compila QualiTrack Mobile (rama main) para iPhone y deja un .ipa sin firmar
+# para instalarlo con Sideloadly. Se corre a mano desde la pestaña Actions.
+name: IPA QualiTrack para Sideloadly
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Bajar la app Flutter (main)
+        uses: actions/checkout@v4
+        with:
+          repository: Experimentos-1ASI0732-2620-9104/Qualitrack-MobileApplication
+          ref: main
+
+      - name: Versión de Xcode
+        run: xcodebuild -version
+
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.7
+          cache: true
+
+      # El repo solo trae la carpeta android; la de iOS se genera aquí.
+      - name: Crear la carpeta ios
+        run: flutter create --org com.iotech --project-name qualitrack_mobile --platforms ios .
+
+      # La foto de perfil se elige de la galería (image_picker).
+      - name: Permiso de fotos
+        run: /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'QualiTrack usa tus fotos para la imagen de perfil.'" ios/Runner/Info.plist
+
+      - name: Dependencias
+        run: flutter pub get
+
+      - name: Compilar para iPhone (sin firmar)
+        run: flutter build ios --release --no-codesign --dart-define=API_BASE_URL=https://ca-qualitrack-api.wonderfulpebble-bd761b5e.westus2.azurecontainerapps.io
+
+      - name: Armar el .ipa
+        run: |
+          mkdir Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qry qualitrack.ipa Payload
+          ls -lh qualitrack.ipa
+
+      - name: Guardar el .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: qualitrack-ipa
+          path: qualitrack.ipa
+          retention-days: 14
