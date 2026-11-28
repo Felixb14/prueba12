@@ -4,17 +4,21 @@ name: IPA para Sideloadly
 
 on:
   workflow_dispatch:
+    inputs:
+      rama:
+        description: Rama de la app Flutter
+        default: develop
 
 jobs:
   ipa:
     runs-on: macos-26
     timeout-minutes: 60
     steps:
-      - name: Bajar la app Flutter (develop)
+      - name: Bajar la app Flutter
         uses: actions/checkout@v4
         with:
           repository: BL-App-Movil-1ACC0238-2620-4951/Logix-OptiFlow-Flutter
-          ref: develop
+          ref: ${{ inputs.rama }}
 
       - name: Versión de Xcode
         run: xcodebuild -version
@@ -31,6 +35,7 @@ jobs:
 
       - name: Opciones de enlace para ML Kit (-ObjC -all_load)
         run: |
+          if grep -q -- '-all_load' ios/Runner.xcodeproj/project.pbxproj; then echo "Ya estaban"; exit 0; fi
           perl -pi -e 's/^(\s*)(PRODUCT_BUNDLE_IDENTIFIER = com\.logix\.logixOptiflow;)$/$1$2\n$1OTHER_LDFLAGS = ("\$(inherited)", "-ObjC", "-all_load");/' ios/Runner.xcodeproj/project.pbxproj
           grep -c -- '-all_load' ios/Runner.xcodeproj/project.pbxproj
 
